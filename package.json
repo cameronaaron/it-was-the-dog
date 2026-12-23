@@ -1,0 +1,22 @@
+{
+  "name": "it-was-the-dog",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/play.mjs",
+    "test": "node --test test/*.test.js",
+    "vendor": "esbuild scripts/vendor.js --bundle --minify --format=esm --legal-comments=inline --outfile=public/vendor/three.js",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d": "0.21.0"
+  },
+  "devDependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "esbuild": "^0.25.0",
+    "three": "0.187.0",
+    "wrangler": "^4.177.0"
+  },
+  "license": "MIT"
+}
