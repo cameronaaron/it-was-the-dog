@@ -91,8 +91,12 @@ test("server", opts, async t => {
       await until("both listed", () => names(a).join() === "ann,ben" && names(b).join() === "ann,ben");
       await until("play", () => b.last.s?.ph === "play");
       const id = a.last.w.id, [x0, , z0] = row(b, id).p;
-      a.send({ t: "i", x: 0, y: 1, a: Math.atan2(-x0, -z0), p: 0, b: 0 });
-      await until("ann to move on ben's screen", () => Math.hypot(row(b, id).p[0] - x0, row(b, id).p[2] - z0) > 1);
+      const t0 = Date.now();
+      await until("ann to move on ben's screen", () => {
+        // Furniture can block one direction, so take a quarter turn every 1.5 s.
+        a.send({ t: "i", x: 0, y: 1, a: Math.atan2(-x0, -z0) + Math.floor((Date.now() - t0) / 1500) * Math.PI / 2, p: 0, b: 0 });
+        return Math.hypot(row(b, id).p[0] - x0, row(b, id).p[2] - z0) > 1;
+      });
       a.ws.close(); b.ws.close();
     }),
     t.test("rooms are separate", async () => {
