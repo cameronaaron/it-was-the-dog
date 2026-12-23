@@ -15,6 +15,7 @@ const GRACE = 8_000;         // a reload keeps your crowns if you are back withi
 const AFK = 20_000;          // a bot takes over from someone who stops playing
 const SLEEP = 180_000;       // nobody has touched anything: stop the clock, let the room hibernate
 const STALE = 100_000;       // hidden tabs may only ping once a minute, so be patient
+const JOIN_BY = 10_000;      // the page joins as soon as it connects; anything slower is not a player
 const MAX_SOCKETS = 24, MAX_MSG = 256, MSGS_PER_SEC = 90;
 
 export default {
@@ -57,10 +58,32 @@ export class Room extends DurableObject {
   }
 
   async fetch() {
-    if (this.ctx.getWebSockets().length >= MAX_SOCKETS) return new Response("Room is packed", { status: 503 });
+    // Silent sockets must never keep a player out, so when it's packed the longest-silent one goes.
+    // There always is one: MAX_PLAYERS seats is well under MAX_SOCKETS.
+    const open = this.ctx.getWebSockets().filter(ws => ws.readyState === WebSocket.OPEN);
+    if (open.length >= MAX_SOCKETS) this.silent()[0]?.ws.close(4004, "never joined");
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ born: Date.now() });
+    // An alarm, because the game clock isn't running if nobody has joined.
+    if (await this.ctx.storage.getAlarm() === null) await this.ctx.storage.setAlarm(Date.now() + JOIN_BY);
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  // Connected but not joined, longest wait first.
+  silent() {
+    return this.ctx.getWebSockets()
+      .filter(ws => ws.readyState === WebSocket.OPEN)
+      .map(ws => ({ ws, ...ws.deserializeAttachment() }))
+      .filter(a => !a.id)
+      .sort((a, b) => a.born - b.born);
+  }
+
+  async alarm() {
+    const now = Date.now(), waiting = this.silent();
+    for (const a of waiting) if (now - a.born >= JOIN_BY) a.ws.close(4004, "never joined");
+    const next = waiting.find(a => now - a.born < JOIN_BY);
+    if (next) await this.ctx.storage.setAlarm(Math.max(next.born + JOIN_BY, now + 1000));   // in batches
   }
 
   webSocketMessage(ws, raw) {

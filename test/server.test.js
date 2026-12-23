@@ -69,6 +69,23 @@ const row = (c, id) => c.last.s?.cats.find(x => x.id === id);
 const opts = { concurrency: true };
 test("server", opts, async t => {
   await Promise.all([
+    t.test("sockets that never join can't lock a room, and are closed", async () => {
+      const silent = await Promise.all(Array.from({ length: 24 }, async () => {
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?r=MUTE`);
+        await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
+        return ws;
+      }));
+      // Only the server closes these. CLOSING counts: wrangler dev sends the close frame, but
+      // leaves the connection itself open if the client never sent anything.
+      const shut = () => silent.filter(ws => ws.readyState >= WebSocket.CLOSING).length;
+      const a = await player("MUTE", { name: "ann" });
+      await until("ann is in", () => names(a).join() === "ann");
+      await until("one makes way", shut);
+      assert.equal(shut(), 1, "only one makes way");
+      await until("the rest are closed", () => shut() === 24, 20000);
+      assert.equal(a.closed, undefined, "the player stays");
+      a.ws.close();
+    }),
     t.test("two players share a room, and each sees the other move", async () => {
       const a = await player("AAAA", { name: "ann" }), b = await player("AAAA", { name: "ben" });
       await until("both listed", () => names(a).join() === "ann,ben" && names(b).join() === "ann,ben");
